@@ -20,6 +20,9 @@ jobs:
   # removed, so nothing is tagged that did not pass.
   validate:
     uses: ./.github/workflows/validate.yml
+    permissions:
+      actions: write
+      contents: read
 
   release:
     needs: validate
