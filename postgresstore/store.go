@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/datapointchris/gobrowserlogin"
@@ -23,6 +24,58 @@ import (
 //
 //go:embed schema.sql
 var Schema string
+
+// table names one of Schema's tables and the columns a Store reads and writes
+// in it. New's probe and every statement build their column lists from it, so
+// a column added here is checked at startup, written and read together.
+type table struct {
+	name string
+	key  string
+	// columns follow key, in the order the statements bind and scan them.
+	columns []string
+}
+
+var (
+	loginAttempts = table{
+		name:    "browser_login_attempts",
+		key:     "state_sha256",
+		columns: []string{"nonce", "code_verifier", "return_to", "expires_at"},
+	}
+	sessions = table{
+		name:    "browser_sessions",
+		key:     "cookie_sha256",
+		columns: []string{"identity", "created_at", "seen_at", "expires_at"},
+	}
+)
+
+// read lists the columns after the key, in the order a Scan takes them.
+func (t table) read() string {
+	return strings.Join(t.columns, ", ")
+}
+
+// probe selects every column and no row, so it fails where one is missing.
+func (t table) probe() string {
+	return "SELECT " + t.key + ", " + t.read() + " FROM " + t.name + " WHERE false"
+}
+
+// insert writes one row, with the key as $1 and the columns after it.
+func (t table) insert() string {
+	placeholders := make([]string, 1+len(t.columns))
+	for i := range placeholders {
+		placeholders[i] = fmt.Sprintf("$%d", i+1)
+	}
+	return "INSERT INTO " + t.name + " (" + t.key + ", " + t.read() + ") VALUES (" + strings.Join(placeholders, ", ") + ")"
+}
+
+// The statements a Store runs, each built once from its table.
+var (
+	insertLoginAttempt = loginAttempts.insert()
+	takeLoginAttempt   = "DELETE FROM " + loginAttempts.name + " WHERE " + loginAttempts.key + " = $1 RETURNING " + loginAttempts.read()
+	insertSession      = sessions.insert()
+	loadSession        = "SELECT " + sessions.read() + " FROM " + sessions.name + " WHERE " + sessions.key + " = $1"
+	touchSession       = "UPDATE " + sessions.name + " SET seen_at = $2, expires_at = $3 WHERE " + sessions.key + " = $1"
+	deleteSession      = "DELETE FROM " + sessions.name + " WHERE " + sessions.key + " = $1"
+)
 
 // Store is a gobrowserlogin.Store in PostgreSQL.
 type Store struct {
@@ -35,11 +88,7 @@ var _ gobrowserlogin.Store = (*Store)(nil)
 // are there. db reaches PostgreSQL through any database/sql driver: pgx's
 // stdlib.OpenDBFromPool shares an application's pgxpool.
 func New(ctx context.Context, db *sql.DB) (*Store, error) {
-	probes := []string{
-		`SELECT state_sha256, nonce, code_verifier, return_to, expires_at FROM browser_login_attempts WHERE false`,
-		`SELECT cookie_sha256, identity, created_at, seen_at, expires_at FROM browser_sessions WHERE false`,
-	}
-	for _, probe := range probes {
+	for _, probe := range []string{loginAttempts.probe(), sessions.probe()} {
 		if _, err := db.ExecContext(ctx, probe); err != nil {
 			return nil, fmt.Errorf("postgresstore: the database lacks postgresstore.Schema's tables, which the application's migrations create: %w", err)
 		}
@@ -49,8 +98,7 @@ func New(ctx context.Context, db *sql.DB) (*Store, error) {
 
 // SaveLoginAttempt implements gobrowserlogin.Store.
 func (s *Store) SaveLoginAttempt(ctx context.Context, key gobrowserlogin.Key, attempt gobrowserlogin.LoginAttempt) error {
-	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO browser_login_attempts (state_sha256, nonce, code_verifier, return_to, expires_at) VALUES ($1, $2, $3, $4, $5)`,
+	_, err := s.db.ExecContext(ctx, insertLoginAttempt,
 		key[:], attempt.Nonce, attempt.CodeVerifier, attempt.ReturnTo, attempt.ExpiresAt)
 	if err != nil {
 		return fmt.Errorf("postgresstore: save a login attempt: %w", err)
@@ -63,8 +111,7 @@ func (s *Store) SaveLoginAttempt(ctx context.Context, key gobrowserlogin.Key, at
 // both read it.
 func (s *Store) TakeLoginAttempt(ctx context.Context, key gobrowserlogin.Key) (gobrowserlogin.LoginAttempt, error) {
 	var attempt gobrowserlogin.LoginAttempt
-	err := s.db.QueryRowContext(ctx,
-		`DELETE FROM browser_login_attempts WHERE state_sha256 = $1 RETURNING nonce, code_verifier, return_to, expires_at`,
+	err := s.db.QueryRowContext(ctx, takeLoginAttempt,
 		key[:]).Scan(&attempt.Nonce, &attempt.CodeVerifier, &attempt.ReturnTo, &attempt.ExpiresAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return gobrowserlogin.LoginAttempt{}, gobrowserlogin.ErrNotFound
@@ -81,8 +128,7 @@ func (s *Store) SaveSession(ctx context.Context, key gobrowserlogin.Key, session
 	if err != nil {
 		return fmt.Errorf("postgresstore: encode an identity: %w", err)
 	}
-	_, err = s.db.ExecContext(ctx,
-		`INSERT INTO browser_sessions (cookie_sha256, identity, created_at, seen_at, expires_at) VALUES ($1, $2, $3, $4, $5)`,
+	_, err = s.db.ExecContext(ctx, insertSession,
 		key[:], string(identity), session.CreatedAt, session.SeenAt, session.ExpiresAt)
 	if err != nil {
 		return fmt.Errorf("postgresstore: save a session: %w", err)
@@ -96,8 +142,7 @@ func (s *Store) LoadSession(ctx context.Context, key gobrowserlogin.Key) (gobrow
 		session  gobrowserlogin.Session
 		identity []byte
 	)
-	err := s.db.QueryRowContext(ctx,
-		`SELECT identity, created_at, seen_at, expires_at FROM browser_sessions WHERE cookie_sha256 = $1`,
+	err := s.db.QueryRowContext(ctx, loadSession,
 		key[:]).Scan(&identity, &session.CreatedAt, &session.SeenAt, &session.ExpiresAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return gobrowserlogin.Session{}, gobrowserlogin.ErrNotFound
@@ -113,9 +158,7 @@ func (s *Store) LoadSession(ctx context.Context, key gobrowserlogin.Key) (gobrow
 
 // TouchSession implements gobrowserlogin.Store.
 func (s *Store) TouchSession(ctx context.Context, key gobrowserlogin.Key, seenAt, expiresAt time.Time) error {
-	_, err := s.db.ExecContext(ctx,
-		`UPDATE browser_sessions SET seen_at = $2, expires_at = $3 WHERE cookie_sha256 = $1`,
-		key[:], seenAt, expiresAt)
+	_, err := s.db.ExecContext(ctx, touchSession, key[:], seenAt, expiresAt)
 	if err != nil {
 		return fmt.Errorf("postgresstore: touch a session: %w", err)
 	}
@@ -124,7 +167,7 @@ func (s *Store) TouchSession(ctx context.Context, key gobrowserlogin.Key, seenAt
 
 // DeleteSession implements gobrowserlogin.Store.
 func (s *Store) DeleteSession(ctx context.Context, key gobrowserlogin.Key) error {
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM browser_sessions WHERE cookie_sha256 = $1`, key[:]); err != nil {
+	if _, err := s.db.ExecContext(ctx, deleteSession, key[:]); err != nil {
 		return fmt.Errorf("postgresstore: delete a session: %w", err)
 	}
 	return nil
@@ -132,11 +175,8 @@ func (s *Store) DeleteSession(ctx context.Context, key gobrowserlogin.Key) error
 
 // DeleteExpired implements gobrowserlogin.Store.
 func (s *Store) DeleteExpired(ctx context.Context, now time.Time) error {
-	for _, statement := range []string{
-		`DELETE FROM browser_login_attempts WHERE expires_at <= $1`,
-		`DELETE FROM browser_sessions WHERE expires_at <= $1`,
-	} {
-		if _, err := s.db.ExecContext(ctx, statement, now); err != nil {
+	for _, t := range []table{loginAttempts, sessions} {
+		if _, err := s.db.ExecContext(ctx, "DELETE FROM "+t.name+" WHERE expires_at <= $1", now); err != nil {
 			return fmt.Errorf("postgresstore: delete expired rows: %w", err)
 		}
 	}
