@@ -26,10 +26,12 @@ import (
 // browser also sends the session it held, and that session is deleted. The
 // browser then goes to the attempt's return_to path.
 //
-// A refused answer cannot be retried: the attempt is spent, and a reload
-// sends the same code again. The refusal page links to the attempt's
-// return_to path instead, or to / where no attempt was read. The front end
-// there answers its next 401 by starting a new login.
+// An answer without the attempt's cookie is refused before the attempt is
+// read, so the attempt stays usable in the browser that started it. Once the
+// cookie matches, Callback clears it and takes the attempt, so a reload after
+// a later refusal cannot complete the login. The refusal page links to the
+// attempt's return_to path instead, or to / where no attempt was read. The
+// front end there answers its next 401 by starting a new login.
 func (s *Sessions) Callback(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	query := r.URL.Query()

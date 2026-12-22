@@ -178,10 +178,13 @@ A new session is created under a new secret, so a cookie planted before the
 login names nothing after it. Where the provider shares this site, the browser
 also sends the session it held, and that session is deleted.
 
-**A refused answer links onward.** A refusal spends the attempt, and a reload
-of the callback sends the same code again. So the refusal page links to the
-attempt's `return_to` path, or to `/` where no attempt was read. The front end
-there answers its next 401 by starting a new login.
+**A refused answer links onward.** `Callback` checks the attempt's cookie
+before it reads the attempt. An answer without that cookie is refused, and the
+attempt stays usable in the browser that started it. Once the cookie matches,
+`Callback` clears it and takes the attempt, so a reload after a later refusal
+cannot complete the login. The refusal page therefore links to the attempt's
+`return_to` path, or to `/` where no attempt was read. The front end there
+answers its next 401 by starting a new login.
 
 ## `Authenticate` — one cookie, one header, and nothing a script can read
 
