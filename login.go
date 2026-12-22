@@ -34,7 +34,8 @@ const pushResponseLimit = 64 << 10
 // so a callback carrying another browser's state is refused. Where the
 // provider advertises RFC 9126 pushed authorization requests, the request
 // travels to the provider directly, authenticated with the client secret, and
-// the browser carries only a reference to it.
+// the browser's authorization URL carries only the client ID and a reference
+// to the request.
 func (s *Sessions) Login(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	returnTo, err := localPath(r.URL.Query().Get(ReturnToParameter))

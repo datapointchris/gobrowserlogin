@@ -158,9 +158,10 @@ this site can land its follower on another one.
 **Pushed authorization requests.** Where the provider's discovery document
 advertises an [RFC 9126](https://www.rfc-editor.org/rfc/rfc9126.html)
 endpoint, `Login` posts the authorization request there, authenticated with
-the client secret. The browser carries only the reference it gets back. The
-request's parameters never appear in the browser's history, and the provider
-knows the request came from this client before any user sees it.
+the client secret. The browser's authorization URL then carries only the client
+ID and the reference that the provider returned. None of the request's other
+parameters appear in that URL, and the provider knows the request came from
+this client before any user sees it.
 
 **Issuer check.** Where the provider promises
 [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207.html) issuer identification,
