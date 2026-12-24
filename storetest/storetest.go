@@ -47,7 +47,9 @@ func TestStore(t *testing.T, newStore func(t *testing.T) gobrowserlogin.Store) {
 	t.Run("a session is kept, touched and deleted", func(t *testing.T) {
 		store := newStore(t)
 		session := gobrowserlogin.Session{
-			Identity:  gobrowserlogin.Identity{Subject: "user-1", Username: "chris", Name: "Chris", Groups: []string{"admins"}},
+			Identity: gobrowserlogin.Identity{
+				Subject: "user-1", Username: "chris", Name: "Chris", Groups: []string{"admins"}, Scopes: []string{"openid", "profile"},
+			},
 			CreatedAt: now, SeenAt: now, ExpiresAt: now.Add(time.Hour),
 		}
 		if err := store.SaveSession(t.Context(), live, session); err != nil {
