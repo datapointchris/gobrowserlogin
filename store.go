@@ -37,6 +37,13 @@ type Identity struct {
 	// Groups is the groups claim, which most providers grant through a
 	// groups scope.
 	Groups []string `json:"groups,omitempty"`
+
+	// Scopes is what the provider granted at login, as the token response's
+	// scope parameter lists it. No claim sets it. RFC 6749 § 5.1 lets a
+	// provider leave that parameter out where it granted what was asked, and
+	// a response without it leaves Scopes empty. So a session never holds a
+	// scope the provider did not name.
+	Scopes []string `json:"scopes,omitempty"`
 }
 
 // Session is one browser's login, as a Store keeps it.

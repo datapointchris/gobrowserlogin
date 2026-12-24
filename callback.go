@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
@@ -161,5 +162,13 @@ func (s *Sessions) redeem(ctx context.Context, code string, attempt LoginAttempt
 		}
 	}
 	identity.Subject = idToken.Subject
+	identity.Scopes = granted(token)
 	return identity, nil
+}
+
+// granted is the scope the token response lists. A response that lists none
+// gives none, rather than the scopes the login asked for.
+func granted(token *oauth2.Token) []string {
+	scope, _ := token.Extra("scope").(string)
+	return strings.Fields(scope)
 }

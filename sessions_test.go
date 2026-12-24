@@ -85,9 +85,19 @@ func (b *browser) authenticate(s *Sessions) (Identity, error) {
 }
 
 func TestLogin_EstablishesASessionTheAPIAuthenticates(t *testing.T) {
-	for _, push := range []bool{true, false} {
-		t.Run(map[bool]string{true: "pushed request", false: "request in the URL"}[push], func(t *testing.T) {
-			p := newProvider(t, push)
+	for _, c := range []struct {
+		name         string
+		push         bool
+		grantedScope string
+		wantScopes   []string
+	}{
+		// The login asks for groups too. The session holds what was granted.
+		{"pushed request, granted less than asked", true, "openid profile", []string{"openid", "profile"}},
+		{"request in the URL, no scope listed", false, "", nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := newProvider(t, c.push)
+			p.grantedScope = c.grantedScope
 			s := newTestSessions(t, p)
 			b := newBrowser()
 
@@ -113,7 +123,8 @@ func TestLogin_EstablishesASessionTheAPIAuthenticates(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if identity.Subject != testSubject || identity.Username != "chris" || !slices.Equal(identity.Groups, []string{"admins"}) {
+			if identity.Subject != testSubject || identity.Username != "chris" || !slices.Equal(identity.Groups, []string{"admins"}) ||
+				!slices.Equal(identity.Scopes, c.wantScopes) {
 				t.Fatalf("identity %+v", identity)
 			}
 
