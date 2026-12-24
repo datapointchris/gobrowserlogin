@@ -222,9 +222,10 @@ func (p *provider) userinfo(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_token"})
 		return
 	}
-	// A claim named scopes is not a grant, so no session may hold it.
+	// A claim named scopes is not a grant, so no session may hold it, and its
+	// shape is the provider's, so no shape of it may fail the login.
 	writeJSON(w, http.StatusOK, map[string]any{
-		"sub": testSubject, "preferred_username": "chris", "name": "Chris", "groups": []string{"admins"}, "scopes": []string{"admin"},
+		"sub": testSubject, "preferred_username": "chris", "name": "Chris", "groups": []string{"admins"}, "scopes": "admin",
 	})
 }
 

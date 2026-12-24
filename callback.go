@@ -143,8 +143,8 @@ func (s *Sessions) redeem(ctx context.Context, code string, attempt LoginAttempt
 		return Identity{}, errors.New("the ID token carries another login's nonce")
 	}
 
-	var identity Identity
-	if err := idToken.Claims(&identity); err != nil {
+	var stated claims
+	if err := idToken.Claims(&stated); err != nil {
 		return Identity{}, fmt.Errorf("decode the ID token's claims: %w", err)
 	}
 	if s.provider.UserInfoEndpoint() != "" {
@@ -157,13 +157,23 @@ func (s *Sessions) redeem(ctx context.Context, code string, attempt LoginAttempt
 		if info.Subject != idToken.Subject {
 			return Identity{}, fmt.Errorf("userinfo names subject %q where the ID token names %q", info.Subject, idToken.Subject)
 		}
-		if err := info.Claims(&identity); err != nil {
+		if err := info.Claims(&stated); err != nil {
 			return Identity{}, fmt.Errorf("decode userinfo: %w", err)
 		}
 	}
-	identity.Subject = idToken.Subject
-	identity.Scopes = granted(token)
-	return identity, nil
+	return Identity{
+		Subject: idToken.Subject, Username: stated.Username, Name: stated.Name, Groups: stated.Groups,
+		Scopes: granted(token),
+	}, nil
+}
+
+// claims is what redeem reads from the ID token and from userinfo. It is apart
+// from Identity, whose JSON is the stored shape, so a claim that a provider
+// shapes otherwise than a stored field cannot fail the login.
+type claims struct {
+	Username string   `json:"preferred_username"`
+	Name     string   `json:"name"`
+	Groups   []string `json:"groups"`
 }
 
 // granted is the scope the token response lists. A response that lists none

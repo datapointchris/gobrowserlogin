@@ -20,10 +20,11 @@ func keyOf(secret string) Key {
 // ErrNotFound is what a Store returns for a key it does not hold.
 var ErrNotFound = errors.New("gobrowserlogin: not in the store")
 
-// Identity is who a session belongs to, as the provider stated at login. It
-// is decoded from the ID token's claims and then the userinfo response's, so a
-// claim either one carries is kept. A claim the granted scopes did not cover
-// is empty.
+// Identity is who a session belongs to and what it was granted, as the
+// provider stated at login. Username, Name and Groups are read from the ID
+// token's claims and then the userinfo response's, so a claim either one
+// carries is kept. A claim the granted scopes did not cover is empty. Scopes
+// comes from the token response alone. Its JSON is the shape a Store keeps.
 type Identity struct {
 	// Subject is the provider's stable identifier for the user.
 	Subject string `json:"sub"`
