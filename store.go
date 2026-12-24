@@ -20,10 +20,11 @@ func keyOf(secret string) Key {
 // ErrNotFound is what a Store returns for a key it does not hold.
 var ErrNotFound = errors.New("gobrowserlogin: not in the store")
 
-// Identity is who a session belongs to, as the provider stated at login. It
-// is decoded from the ID token's claims and then the userinfo response's, so a
-// claim either one carries is kept. A claim the granted scopes did not cover
-// is empty.
+// Identity is who a session belongs to and what it was granted, as the
+// provider stated at login. Username, Name and Groups are read from the ID
+// token's claims and then the userinfo response's, so a claim either one
+// carries is kept. A claim the granted scopes did not cover is empty. Scopes
+// comes from the token response alone. Its JSON is the shape a Store keeps.
 type Identity struct {
 	// Subject is the provider's stable identifier for the user.
 	Subject string `json:"sub"`
@@ -37,6 +38,13 @@ type Identity struct {
 	// Groups is the groups claim, which most providers grant through a
 	// groups scope.
 	Groups []string `json:"groups,omitempty"`
+
+	// Scopes is what the provider granted at login, as the token response's
+	// scope parameter lists it. No claim sets it. RFC 6749 § 5.1 lets a
+	// provider leave that parameter out where it granted what was asked, and
+	// a response without it leaves Scopes empty. So a session never holds a
+	// scope the provider did not name.
+	Scopes []string `json:"scopes,omitempty"`
 }
 
 // Session is one browser's login, as a Store keeps it.

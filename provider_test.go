@@ -52,6 +52,10 @@ type provider struct {
 	server *httptest.Server
 	push   bool
 
+	// grantedScope is the scope the token response lists. Empty leaves the
+	// parameter out, as RFC 6749 § 5.1 allows where the grant is the request.
+	grantedScope string
+
 	mu      sync.Mutex
 	pushed  map[string]url.Values
 	grants  map[string]url.Values
@@ -203,7 +207,11 @@ func (p *provider) token(w http.ResponseWriter, r *http.Request) {
 	p.mu.Lock()
 	p.granted[accessToken] = true
 	p.mu.Unlock()
-	writeJSON(w, http.StatusOK, map[string]any{"access_token": accessToken, "token_type": "Bearer", "expires_in": 300, "id_token": idToken})
+	answer := map[string]any{"access_token": accessToken, "token_type": "Bearer", "expires_in": 300, "id_token": idToken}
+	if p.grantedScope != "" {
+		answer["scope"] = p.grantedScope
+	}
+	writeJSON(w, http.StatusOK, answer)
 }
 
 func (p *provider) userinfo(w http.ResponseWriter, r *http.Request) {
@@ -214,7 +222,11 @@ func (p *provider) userinfo(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_token"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"sub": testSubject, "preferred_username": "chris", "name": "Chris", "groups": []string{"admins"}})
+	// A claim named scopes is not a grant, so no session may hold it, and its
+	// shape is the provider's, so no shape of it may fail the login.
+	writeJSON(w, http.StatusOK, map[string]any{
+		"sub": testSubject, "preferred_username": "chris", "name": "Chris", "groups": []string{"admins"}, "scopes": "admin",
+	})
 }
 
 func (p *provider) sign(claims map[string]any) string {

@@ -173,7 +173,11 @@ mix-up attack, where an answer from one provider is passed off as another's.
 verifier. The ID token's signature, issuer, audience, expiry and nonce are
 checked. The identity is decoded from the ID token's claims and then from the
 userinfo response, so a claim either one carries is kept. A userinfo
-response naming another subject is refused.
+response naming another subject is refused. The identity's `Scopes` are the
+ones the token response lists as granted. A provider may leave that list out
+where it granted what was asked, and the session then holds no scope, rather
+than the ones the login asked for. So an API that admits by scope never
+admits on a grant the provider did not state.
 
 A new session is created under a new secret, so a cookie planted before the
 login names nothing after it. Where the provider shares this site, the browser
