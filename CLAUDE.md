@@ -21,6 +21,7 @@ automatically right.
 | `callback.go` | `Callback`: the browser binding, the issuer check, redemption |
 | `store.go` | `Store`, `Key`, `Session`, `LoginAttempt`, `Identity` |
 | `postgresstore/` | The PostgreSQL `Store` and its `Schema` |
+| `storetest/` | `TestStore`, the contract every `Store` passes, exported for stores in other modules |
 | `provider_test.go` | An in-process provider refusing what a real one refuses |
 
 ## Constraints that must not regress

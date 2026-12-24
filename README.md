@@ -131,6 +131,7 @@ Otherwise every login asks the user to approve their own application.
 | How does a browser log out | `Logout` | the session cookie, the CSRF header, and the Store |
 | Where do sessions live | `Store`, `postgresstore.New` | PostgreSQL, through `database/sql` |
 | What tables does that need | `postgresstore.Schema` | — |
+| Does a Store of my own keep what the sessions need | `storetest.TestStore` | the store under test |
 | How does the API start while the provider is down | `NewConnecting`, then `Run` | the same, retried in the background |
 
 ## `Login` and `Callback` — a code completes one login, in the browser that asked for it
@@ -274,6 +275,22 @@ rare, so the tables stay small without the application scheduling anything.
 
 The store reaches PostgreSQL through `database/sql`. An application on pgx
 shares its pool with `stdlib.OpenDBFromPool`.
+
+## `storetest` — a Store for another database runs the same contract test
+
+When you write a `Store` for another database, run `storetest.TestStore`
+from its test. `postgresstore` passes the same test:
+
+```go
+func TestStore(t *testing.T) {
+    storetest.TestStore(t, func(t *testing.T) gobrowserlogin.Store {
+        return openAnEmptyStore(t) // a fresh database or schema on each call
+    })
+}
+```
+
+Each subtest opens its own store, and expects it to hold nothing. Times are
+compared to the second, because every timeout is counted in minutes.
 
 ## What it deliberately does not do
 
