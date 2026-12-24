@@ -21,6 +21,7 @@ automatically right.
 | `callback.go` | `Callback`: the browser binding, the issuer check, redemption |
 | `store.go` | `Store`, `Key`, `Session`, `LoginAttempt`, `Identity` |
 | `postgresstore/` | The PostgreSQL `Store` and its `Schema` |
+| `sqlitestore/` | The SQLite `Store` on a write handle and a read handle, and its `Schema` |
 | `storetest/` | `TestStore`, the contract every `Store` passes, exported for stores in other modules |
 | `provider_test.go` | An in-process provider refusing what a real one refuses |
 
@@ -57,10 +58,12 @@ automatically right.
     with it.
 
   All three reach the network only through `Config.HTTPClient`, so they
-  reach only the configured provider. The tests import two more.
+  reach only the configured provider. The tests import three more.
   `testcontainers-go` drives the local Docker daemon, to run a throwaway
-  PostgreSQL. `pgx` is the driver the tests open it with. Neither is compiled
-  into a consumer.
+  PostgreSQL. `pgx` is the driver the tests open it with. `modernc.org/sqlite`
+  is a pure-Go SQLite. It opens only the files that `sqlitestore`'s test
+  writes under its temporary directory. None of the three is compiled into a
+  consumer.
 
 ## The PostgreSQL test needs Docker, or a server `TEST_DATABASE_URL` names
 
@@ -68,7 +71,8 @@ automatically right.
 `TEST_DATABASE_URL` is set, the test creates a database of its own on that
 server instead, and drops it at the end. The URL's user must be able to create
 databases. `-short` skips it, which is what the commit hook runs. CI runs the
-whole suite on a GitHub-hosted runner, which has Docker.
+whole suite on a GitHub-hosted runner, which has Docker. `sqlitestore`'s test
+needs neither, and runs under `-short` too.
 
 ## Never write the breaking-change trailer in a commit message
 

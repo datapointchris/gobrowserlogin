@@ -76,9 +76,9 @@ type LoginAttempt struct {
 }
 
 // Store keeps login attempts and sessions on the server, where script in the
-// page cannot reach them. postgresstore is the implementation for PostgreSQL.
-// storetest checks any implementation against what Sessions relies on. Every
-// method is called concurrently.
+// page cannot reach them. postgresstore is the implementation for PostgreSQL,
+// and sqlitestore the one for SQLite. storetest checks any implementation
+// against what Sessions relies on. Every method is called concurrently.
 type Store interface {
 	// SaveLoginAttempt records an attempt under a key no other attempt
 	// holds.

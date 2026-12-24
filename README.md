@@ -129,8 +129,8 @@ Otherwise every login asks the user to approve their own application.
 | How does a browser log in | `Login`, then `Callback` | the provider's discovery document, its pushed request, token and userinfo endpoints, and the Store |
 | Who sent this request | `Authenticate` | the session cookie, the CSRF header, and the Store |
 | How does a browser log out | `Logout` | the session cookie, the CSRF header, and the Store |
-| Where do sessions live | `Store`, `postgresstore.New` | PostgreSQL, through `database/sql` |
-| What tables does that need | `postgresstore.Schema` | — |
+| Where do sessions live | `Store`, `postgresstore.New`, `sqlitestore.New` | PostgreSQL or SQLite, through `database/sql` |
+| What tables does that need | `postgresstore.Schema`, `sqlitestore.Schema` | — |
 | Does a Store of my own keep what the sessions need | `storetest.TestStore` | the store under test |
 | How does the API start while the provider is down | `NewConnecting`, then `Run` | the same, retried in the background |
 
@@ -276,10 +276,34 @@ rare, so the tables stay small without the application scheduling anything.
 The store reaches PostgreSQL through `database/sql`. An application on pgx
 shares its pool with `stdlib.OpenDBFromPool`.
 
+## `sqlitestore` — one writer and a pool of readers
+
+SQLite takes one writer at a time, so `sqlitestore.New` takes two handles on
+the same file. Every write goes through the first. Give it one connection.
+Without that, writers race on the file and fail with `SQLITE_BUSY` under load.
+`LoadSession` runs on every request, and reads through the second. Open that
+handle in WAL mode, refusing writes:
+
+```go
+// modernc.org/sqlite's DSN; any database/sql SQLite driver works
+pragmas := "_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
+write, err := sql.Open("sqlite", "file:app.db?"+pragmas+"&_txlock=immediate")
+write.SetMaxOpenConns(1)
+read, err := sql.Open("sqlite", "file:app.db?"+pragmas+"&_pragma=query_only(1)")
+
+_, err = write.ExecContext(ctx, sqlitestore.Schema) // IF NOT EXISTS, so safe on every open
+store, err := sqlitestore.New(ctx, write, read)
+```
+
+Where the application keeps one handle, it passes that handle as both. The
+tables match `postgresstore`'s, except that each time is ISO 8601 text in UTC
+to the millisecond, in a column ending `_ts`. Every stamp has the same width,
+so comparing two as text compares their times.
+
 ## `storetest` — a Store for another database runs the same contract test
 
 When you write a `Store` for another database, run `storetest.TestStore`
-from its test. `postgresstore` passes the same test:
+from its test. `postgresstore` and `sqlitestore` pass the same test:
 
 ```go
 func TestStore(t *testing.T) {
