@@ -89,11 +89,33 @@ var _ gobrowserlogin.Store = (*Store)(nil)
 // stdlib.OpenDBFromPool shares an application's pgxpool.
 func New(ctx context.Context, db *sql.DB) (*Store, error) {
 	for _, probe := range []string{loginAttempts.probe(), sessions.probe()} {
-		if _, err := db.ExecContext(ctx, probe); err != nil {
+		_, err := db.ExecContext(ctx, probe)
+		switch {
+		case err == nil:
+		case schemaMissing(err):
 			return nil, fmt.Errorf("postgresstore: the database lacks postgresstore.Schema's tables, which the application's migrations create: %w", err)
+		default:
+			return nil, fmt.Errorf("postgresstore: could not probe the tables: %w", err)
 		}
 	}
 	return &Store{db: db}, nil
+}
+
+// schemaMissing reports whether err is PostgreSQL answering that a table or
+// column does not exist: SQLSTATE 42P01 undefined_table or 42703
+// undefined_column. Any other failure, such as an unreachable server or a
+// refused login, says nothing about the schema. Both pgx and lib/pq errors
+// carry a SQLState method, so reading it imports no driver.
+func schemaMissing(err error) bool {
+	var coded interface{ SQLState() string }
+	if !errors.As(err, &coded) {
+		return false
+	}
+	switch coded.SQLState() {
+	case "42P01", "42703":
+		return true
+	}
+	return false
 }
 
 // SaveLoginAttempt implements gobrowserlogin.Store.
