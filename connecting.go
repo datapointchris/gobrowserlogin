@@ -105,6 +105,14 @@ func (c *Connecting) Ready() error {
 	if c.sessions.Load() != nil {
 		return nil
 	}
+	return c.notReady()
+}
+
+// notReady is ErrNotReady, wrapping the last reason Run could not build the
+// Sessions. It never reads the Sessions. A route that has already found them
+// absent returns it, so Run finishing in between cannot turn that request
+// into a nil error.
+func (c *Connecting) notReady() error {
 	if failure := c.failure.Load(); failure != nil {
 		return fmt.Errorf("%w: %w", ErrNotReady, *failure)
 	}
@@ -121,7 +129,7 @@ func (c *Connecting) Authenticate(r *http.Request) (Identity, error) {
 	if _, err := presentedSession(r); err != nil {
 		return Identity{}, err
 	}
-	return Identity{}, c.Ready()
+	return Identity{}, c.notReady()
 }
 
 // Login is Sessions.Login once Run has built the Sessions, and a 503 page
@@ -159,7 +167,7 @@ func (c *Connecting) Logout(w http.ResponseWriter, r *http.Request) error {
 	if _, err := presentedSession(r); err != nil {
 		return nil
 	}
-	return c.Ready()
+	return c.notReady()
 }
 
 func refuseUntilReady(w http.ResponseWriter) {
