@@ -82,7 +82,7 @@ func (s *Sessions) Callback(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if code := query.Get("error"); code != "" {
-		s.cfg.Logger.WarnContext(ctx, "login refused by the provider", "error", code, "description", query.Get("error_description"))
+		s.cfg.Logger.WarnContext(ctx, "login refused", "reason", "the provider refused the login", "error", code, "description", query.Get("error_description"))
 		status := http.StatusBadGateway
 		if code == "access_denied" {
 			status = http.StatusForbidden
