@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
 )
 
@@ -97,7 +96,7 @@ func (s *Sessions) Callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	identity, err := s.redeem(oidc.ClientContext(ctx, s.cfg.HTTPClient), code, attempt)
+	identity, err := s.redeem(ctx, code, attempt)
 	if err != nil {
 		s.cfg.Logger.ErrorContext(ctx, "login refused", "reason", err)
 		refuse(w, http.StatusBadGateway, "The login could not be completed with the login server.", again)
@@ -125,8 +124,8 @@ func (s *Sessions) Callback(w http.ResponseWriter, r *http.Request) {
 }
 
 // redeem exchanges the code for tokens and returns who they say logged in.
-// ctx carries the provider's HTTP client.
 func (s *Sessions) redeem(ctx context.Context, code string, attempt LoginAttempt) (Identity, error) {
+	ctx = s.cfg.providerContext(ctx)
 	token, err := s.oauth.Exchange(ctx, code, oauth2.VerifierOption(attempt.CodeVerifier))
 	if err != nil {
 		return Identity{}, fmt.Errorf("redeem the code: %w", err)

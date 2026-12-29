@@ -1,6 +1,7 @@
 package gobrowserlogin
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -9,6 +10,8 @@ import (
 	"net/url"
 	"slices"
 	"time"
+
+	"github.com/coreos/go-oidc/v3/oidc"
 )
 
 // DefaultScopes are what a login asks for when Config.Scopes is empty. openid
@@ -148,6 +151,14 @@ func (c Config) resolve(storeOpensLater bool) (resolved, error) {
 		c.Logger = slog.Default()
 	}
 	return resolved{Config: c, scopes: scopes}, nil
+}
+
+// providerContext is ctx carrying HTTPClient, for every go-oidc and x/oauth2
+// call that reaches the provider. Both libraries take their client from the
+// context rather than as an argument, so this is the one place they are given
+// it.
+func (c resolved) providerContext(ctx context.Context) context.Context {
+	return oidc.ClientContext(ctx, c.HTTPClient)
 }
 
 // secureURL refuses an address that is not absolute https, or http on a

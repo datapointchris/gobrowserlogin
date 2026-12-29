@@ -59,7 +59,7 @@ func (s *Sessions) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	target, err := s.authorizationURL(oidc.ClientContext(ctx, s.cfg.HTTPClient), state, nonce, verifier)
+	target, err := s.authorizationURL(ctx, state, nonce, verifier)
 	if err != nil {
 		s.cfg.Logger.ErrorContext(ctx, "could not start a login at the provider", "error", err)
 		refuse(w, http.StatusBadGateway, "The login server did not accept the login. Reload the page to try again.", "")

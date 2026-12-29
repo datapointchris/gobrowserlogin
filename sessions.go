@@ -98,7 +98,7 @@ func New(ctx context.Context, cfg Config) (*Sessions, error) {
 		return nil, err
 	}
 
-	ctx = oidc.ClientContext(ctx, r.HTTPClient)
+	ctx = r.providerContext(ctx)
 	provider, err := oidc.NewProvider(ctx, r.Issuer)
 	if err != nil {
 		return nil, fmt.Errorf("gobrowserlogin: discover %s: %w", r.Issuer, err)

@@ -58,7 +58,11 @@ automatically right.
     with it.
 
   All three reach the network only through `Config.HTTPClient`, so they
-  reach only the configured provider. The tests import three more.
+  reach only the configured provider. `resolved.providerContext` in
+  `config.go` is the one place go-oidc and x/oauth2 are handed that client.
+  No other file calls `oidc.ClientContext`. The one request sent on the
+  client directly is `push`'s, because neither library speaks RFC 9126. The
+  tests import three more.
   `testcontainers-go` drives the local Docker daemon, to run a throwaway
   PostgreSQL. `pgx` is the driver the tests open it with. `modernc.org/sqlite`
   is a pure-Go SQLite. It opens only the files that `sqlitestore`'s test
